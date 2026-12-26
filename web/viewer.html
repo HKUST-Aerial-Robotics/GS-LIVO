@@ -1,0 +1,353 @@
+<!doctype html>
+<!-- Copyright (c) 2024-2026 Sheng Hong <shenghong@xmu.edu.cn>. SPDX-License-Identifier: BSD-3-Clause -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GS-LIVO viewer</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --bg: #14171a; --panel: rgba(24, 28, 32, .88); --line: #39414a; --text: #e4e8ec; --dim: #97a1ab; --accent: #ffb454; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans-serif; }
+  #view { position: absolute; inset: 0; touch-action: none; cursor: grab; }
+  #view:active { cursor: grabbing; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .panel { position: absolute; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+  #controls { top: 12px; left: 12px; width: 272px; padding: 10px 12px; max-height: calc(100% - 24px); overflow: auto; }
+  #controls h1 { font-size: 13px; margin: 0 0 8px; font-weight: 600; }
+  label { display: grid; grid-template-columns: 84px 1fr; align-items: center; gap: 8px; margin: 5px 0; color: var(--dim); }
+  label.check { display: inline-flex; gap: 5px; margin: 3px 10px 3px 0; }
+  select, input[type=range], button { width: 100%; accent-color: var(--accent); color: var(--text); background: #22272d; border: 1px solid var(--line); border-radius: 4px; font: inherit; padding: 2px 4px; }
+  input[type=range] { padding: 0; border: 0; background: none; }
+  button { cursor: pointer; padding: 4px; margin-top: 6px; }
+  button:hover { border-color: var(--accent); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  hr { border: 0; border-top: 1px solid var(--line); margin: 8px 0; }
+  .help { color: var(--dim); font-size: 12px; }
+  #stats { top: 12px; right: 12px; padding: 8px 12px; font-variant-numeric: tabular-nums; min-width: 190px; }
+  #stats div { display: flex; justify-content: space-between; gap: 16px; }
+  #stats span:first-child { color: var(--dim); }
+  #legend { bottom: 12px; left: 50%; transform: translateX(-50%); padding: 6px 12px; display: none; text-align: center; }
+  #legend i { display: block; width: 260px; height: 10px; border-radius: 2px; margin: 3px 0; background: linear-gradient(90deg, rgb(68,1,84), rgb(59,82,139), rgb(33,145,140), rgb(94,201,98), rgb(253,231,37)); }
+  #legend div { display: flex; justify-content: space-between; color: var(--dim); font-variant-numeric: tabular-nums; }
+  #images { right: 12px; bottom: 12px; padding: 6px; display: none; }
+  #images figure { margin: 0 0 4px; }
+  #images img { display: block; width: 260px; min-height: 60px; border-radius: 3px; background: #000; }
+  #images figcaption { color: var(--dim); font-size: 12px; }
+  #message { top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 10px 16px; display: none; }
+  @media (max-width: 700px) { #images, #stats { display: none !important; } #controls { width: 190px; } label { grid-template-columns: 64px 1fr; } }
+</style>
+</head>
+<body>
+<div id="view"><canvas id="image"></canvas><canvas id="overlay"></canvas></div>
+
+<div id="controls" class="panel">
+  <h1>GS-LIVO live map</h1>
+  <label>View <select id="mode">
+    <option value="follow">Follow</option>
+    <option value="chase">Follow + heading</option>
+    <option value="first">Camera view</option>
+    <option value="free">Free</option>
+  </select></label>
+  <label>Shape <select id="shape">
+    <option value="0">Splats</option>
+    <option value="1">Ellipsoids</option>
+    <option value="2">Points</option>
+  </select></label>
+  <label>Colour <select id="color">
+    <option value="0">RGB</option>
+    <option value="1">Thin axis</option>
+    <option value="2">LiDAR normal</option>
+    <option value="3">Angle to LiDAR normal</option>
+    <option value="4">Distance to LiDAR plane</option>
+    <option value="5">Longest axis</option>
+    <option value="6">Shortest axis</option>
+    <option value="7">Opacity</option>
+    <option value="8">Depth</option>
+    <option value="9">Sliding window (green)</option>
+  </select></label>
+  <label id="maxRow">Scale max <input id="max" type="range" min="0.1" max="3" step="0.05" value="1"></label>
+  <label id="sizeRow">Size <input id="size" type="range" min="-3" max="1.5" step="0.05" value="0"></label>
+  <label id="pxRow">Point px <input id="px" type="range" min="0.5" max="6" step="0.1" value="1.5"></label>
+  <label id="opRow">Min opacity <input id="op" type="range" min="0" max="0.9" step="0.01" value="0.05"></label>
+  <hr>
+  <label>Resolution <select id="res"><option value="1">Full</option><option value="0.75">3/4</option><option value="0.5">1/2</option></select></label>
+  <label>Up axis <select id="up"><option>+z</option><option>-z</option><option>+y</option><option>-y</option><option>+x</option><option>-x</option></select></label>
+  <label class="check"><input type="checkbox" id="showTraj" checked>Trajectory</label>
+  <label class="check"><input type="checkbox" id="showCam" checked>Camera</label>
+  <label class="check"><input type="checkbox" id="showGrid">Grid</label>
+  <label class="check"><input type="checkbox" id="showImg">Images</label>
+  <label class="check"><input type="checkbox" id="white">White</label>
+  <button id="reset">Go to current position</button>
+  <hr>
+  <div class="help">Left drag: rotate. Right drag or Shift: pan. Wheel: zoom. Double click: rotate about that point. W A S D Q E: move.</div>
+</div>
+
+<div id="stats" class="panel"></div>
+<div id="legend" class="panel"><span id="legendName"></span><i></i><div><span>0</span><span id="legendMax"></span></div></div>
+<div id="images" class="panel">
+  <figure><img id="img0" alt="camera image"><figcaption>Camera image</figcaption></figure>
+  <figure><img id="img1" alt="rendered image"><figcaption>Rendered at the same pose</figcaption></figure>
+</div>
+<div id="message" class="panel"></div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const canvas = $('image'), overlay = $('overlay'), ctx = canvas.getContext('2d'), octx = overlay.getContext('2d');
+// Colour modes with a scale: [name, unit, default maximum]
+const SCALES = { 3: ['Thin axis to LiDAR normal', '°', 90], 4: ['Distance to LiDAR plane', 'cm', 5], 5: ['Longest axis', 'cm', 30],
+                 6: ['Shortest axis', 'cm', 5], 7: ['Opacity', '', 1], 8: ['Depth', 'm', 30] };
+
+// ---- small vector helpers -------------------------------------------------
+const add = (a, b, s = 1) => [a[0] + s * b[0], a[1] + s * b[1], a[2] + s * b[2]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const norm = a => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+
+// ---- state ----------------------------------------------------------------
+// Initial distance from the address, e.g. #dist=150 for a drone at 80 m.
+const START_DIST = +new URLSearchParams(location.hash.slice(1)).get('dist') || 8;
+const orbit = { target: [0, 0, 0], dist: START_DIST, yaw: Math.PI, pitch: 0.5 };
+let state = null, traj = [], started = false, lastCenter = null, shown = null, lastQuery = '', fps = 0, lastFrame = 0, offline = false;
+
+function upBasis() {
+  const s = $('up').value, i = 'xyz'.indexOf(s[1]), up = [0, 0, 0];
+  up[i] = s[0] === '-' ? -1 : 1;
+  const e1 = [0, 0, 0]; e1[(i + 1) % 3] = 1;
+  return { up, e1, e2: cross(up, e1) };
+}
+const poseR = T => [[T[0], T[1], T[2]], [T[4], T[5], T[6]], [T[8], T[9], T[10]]]; // rows of Rcw: camera axes in the world
+const poseC = T => { const R = poseR(T); let c = [0, 0, 0]; for (let k = 0; k < 3; k++) c = add(c, R[k], -T[4 * k + 3]); return c; };
+
+// Camera of the current view: rows of Rcw (right, down, forward), centre, vertical field of view.
+function viewCamera() {
+  if ($('mode').value === 'first' && state && state.poses) {
+    return { R: poseR(state.T), C: poseC(state.T), fov: 2 * Math.atan(state.cam[5] / 2 / state.cam[1]) };
+  }
+  const { up, e1, e2 } = upBasis(), cp = Math.cos(orbit.pitch), sp = Math.sin(orbit.pitch);
+  let dir = add(add([0, 0, 0], e1, cp * Math.cos(orbit.yaw)), e2, cp * Math.sin(orbit.yaw));
+  dir = add(dir, up, sp);
+  const f = [-dir[0], -dir[1], -dir[2]], r = norm(cross(f, up)), d = cross(f, r);
+  return { R: [r, d, f], C: add(orbit.target, dir, orbit.dist), fov: 1.0 };
+}
+function headingYaw() {
+  const { up, e1, e2 } = upBasis(), f = poseR(state.T)[2], flat = add(f, up, -dot(f, up));
+  return Math.atan2(-dot(flat, e2), -dot(flat, e1));
+}
+function goToCurrent() {
+  if (!state || !state.poses) return;
+  orbit.dist = START_DIST; orbit.pitch = 0.45; orbit.yaw = headingYaw();
+  // Look at a point ahead of the camera, level with it.
+  const { e1, e2 } = upBasis();
+  orbit.target = add(add(poseC(state.T), e1, -0.4 * START_DIST * Math.cos(orbit.yaw)), e2, -0.4 * START_DIST * Math.sin(orbit.yaw));
+}
+function follow() {
+  if (!state || !state.poses) return;
+  const c = poseC(state.T), mode = $('mode').value;
+  if (!started) { started = true; goToCurrent(); }
+  else if ((mode === 'follow' || mode === 'chase') && lastCenter) {
+    orbit.target = add(orbit.target, add(c, lastCenter, -1));
+    if (mode === 'chase') {
+      let d = headingYaw() - orbit.yaw;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      orbit.yaw += 0.2 * d;
+    }
+  }
+  lastCenter = c;
+}
+
+// ---- requests -------------------------------------------------------------
+function frameSize() {
+  const r = $('view').getBoundingClientRect(), s = +$('res').value * Math.min(1, 1600 / r.width, 1000 / r.height);
+  return [Math.max(64, Math.round(r.width * s)), Math.max(64, Math.round(r.height * s))];
+}
+function scaleMax() { const s = SCALES[$('color').value]; return s ? s[2] * +$('max').value : 1; }
+function viewQuery(cam) {
+  const [w, h] = frameSize(), T = [];
+  for (let k = 0; k < 3; k++) T.push(...cam.R[k], -dot(cam.R[k], cam.C));
+  return `w=${w}&h=${h}&fov=${cam.fov.toFixed(5)}&shape=${$('shape').value}&color=${$('color').value}&max=${scaleMax().toFixed(4)}` +
+    `&size=${Math.exp(+$('size').value).toFixed(3)}&px=${$('px').value}&op=${$('op').value}&bg=${$('white').checked ? 1 : 0}&T=${T.map(x => x.toFixed(5)).join(',')}`;
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function loop() {
+  for (;;) {
+    if (document.hidden) { await sleep(300); continue; }
+    const cam = viewCamera(), q = viewQuery(cam);
+    try {
+      const r = await fetch(`/frame?${q}&seq=${state ? state.seq : -1}&same=${q === lastQuery && !offline ? 1 : 0}`);
+      if (!r.ok) throw new Error(r.status);
+      const head = r.headers.get('X-State');
+      if (head) { state = JSON.parse(head); follow(); }
+      if (r.status === 200) {
+        const bmp = await createImageBitmap(await r.blob());
+        if (canvas.width !== bmp.width || canvas.height !== bmp.height) { canvas.width = bmp.width; canvas.height = bmp.height; }
+        ctx.drawImage(bmp, 0, 0); bmp.close();
+        lastQuery = q; shown = cam;
+        const t = performance.now(); fps = 0.8 * fps + 0.2 * (1000 / Math.max(1, t - lastFrame)); lastFrame = t;
+        await new Promise(requestAnimationFrame);
+      } else await sleep(60);
+      offline = false;
+      $('message').style.display = 'none';
+      if (!state.n) message('Waiting for the first Gaussians…');
+      drawOverlay(); showStats();
+    } catch (e) {
+      offline = true;
+      message('No connection to GS-LIVO, retrying…');
+      await sleep(1000);
+    }
+  }
+}
+async function slowLoop() {
+  for (;;) {
+    await sleep(500);
+    if (document.hidden || offline || !state) continue;
+    try {
+      if (state.poses * 3 < traj.length) { traj = []; started = false; lastCenter = null; }
+      if (state.poses * 3 > traj.length) traj.push(...await (await fetch(`/trajectory?from=${traj.length / 3}`)).json());
+      if ($('showImg').checked) for (const k of [0, 1]) {
+        const r = await fetch(`/image?k=${k}`);
+        if (r.status !== 200) continue;
+        const old = $('img' + k).src;
+        $('img' + k).src = URL.createObjectURL(await r.blob());
+        if (old) URL.revokeObjectURL(old);
+      }
+    } catch (e) { /* the frame loop reports the connection */ }
+  }
+}
+function message(text) { $('message').textContent = text; $('message').style.display = 'block'; }
+function showStats() {
+  const idle = performance.now() - lastFrame > 1500;
+  const rows = [['Gaussians', state.n.toLocaleString()], ['In the window', state.win.toLocaleString()], ['Frames mapped', state.poses],
+                ['PSNR of the frame', state.psnr ? state.psnr.toFixed(2) + ' dB' : '–'], ['Mapping step', state.step ? state.step.toFixed(0) + ' ms' : 'idle'],
+                ['View rendering', state.render.toFixed(0) + ' ms'], ['View rate', idle ? 'idle' : fps.toFixed(1) + ' Hz']];
+  $('stats').innerHTML = rows.map(r => `<div><span>${r[0]}</span><span>${r[1]}</span></div>`).join('');
+}
+
+// ---- overlay --------------------------------------------------------------
+function drawOverlay() {
+  const rect = $('view').getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  overlay.width = rect.width * dpr; overlay.height = rect.height * dpr;
+  octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (!shown) return;
+  const { R, C, fov } = shown, f = rect.height / 2 / Math.tan(fov / 2), cx = rect.width / 2, cy = rect.height / 2, near = 0.05;
+  const toCam = p => { const d = add(p, C, -1); return [dot(R[0], d), dot(R[1], d), dot(R[2], d)]; };
+  const line = (a, b) => {
+    let p = toCam(a), q = toCam(b);
+    if (p[2] < near && q[2] < near) return;
+    if (p[2] < near) p = add(p, add(q, p, -1), (near - p[2]) / (q[2] - p[2]));
+    if (q[2] < near) q = add(q, add(p, q, -1), (near - q[2]) / (p[2] - q[2]));
+    octx.moveTo(cx + f * p[0] / p[2], cy + f * p[1] / p[2]);
+    octx.lineTo(cx + f * q[0] / q[2], cy + f * q[1] / q[2]);
+  };
+  const stroke = (color, width, fn) => { octx.beginPath(); octx.strokeStyle = color; octx.lineWidth = width; fn(); octx.stroke(); };
+  const first = $('mode').value === 'first';
+  if ($('showGrid').checked) {
+    const { e1, e2 } = upBasis();
+    stroke('rgba(150,160,170,.35)', 1, () => {
+      for (let i = -20; i <= 20; i++) {
+        line(add(add([0, 0, 0], e1, i), e2, -20), add(add([0, 0, 0], e1, i), e2, 20));
+        line(add(add([0, 0, 0], e2, i), e1, -20), add(add([0, 0, 0], e2, i), e1, 20));
+      }
+    });
+    stroke('#e5484d', 2, () => line([0, 0, 0], [1, 0, 0]));
+    stroke('#46a758', 2, () => line([0, 0, 0], [0, 1, 0]));
+    stroke('#4a8ff7', 2, () => line([0, 0, 0], [0, 0, 1]));
+  }
+  if ($('showTraj').checked && !first) stroke('#ffb454', 2, () => {
+    for (let k = 3; k < traj.length; k += 3) line([traj[k - 3], traj[k - 2], traj[k - 1]], [traj[k], traj[k + 1], traj[k + 2]]);
+  });
+  if ($('showCam').checked && !first && state.poses) {
+    const Rc = poseR(state.T), c = poseC(state.T), [fx, fy, px, py, w, h] = state.cam, z = Math.max(0.4, 0.04 * orbit.dist);
+    const corner = (u, v) => add(add(add(c, Rc[0], (u - px) / fx * z), Rc[1], (v - py) / fy * z), Rc[2], z);
+    const p = [corner(0, 0), corner(w, 0), corner(w, h), corner(0, h)];
+    stroke('#4fd1ff', 2, () => p.forEach((x, i) => { line(c, x); line(x, p[(i + 1) % 4]); }));
+  }
+}
+
+// ---- interaction ----------------------------------------------------------
+const view = $('view');
+let drag = null;
+view.addEventListener('contextmenu', e => e.preventDefault());
+view.addEventListener('pointerdown', e => { view.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, pan: e.button !== 0 || e.shiftKey }; });
+view.addEventListener('pointerup', () => { drag = null; });
+view.addEventListener('pointercancel', () => { drag = null; });
+view.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  drag.x = e.clientX; drag.y = e.clientY;
+  if ($('mode').value === 'first') leaveFirst();
+  if (drag.pan) {
+    const { R, fov } = viewCamera(), k = 2 * orbit.dist * Math.tan(fov / 2) / view.clientHeight;
+    orbit.target = add(add(orbit.target, R[0], -dx * k), R[1], -dy * k);
+  } else {
+    if ($('mode').value === 'chase') $('mode').value = 'follow';
+    orbit.yaw -= dx * 0.006;
+    orbit.pitch = Math.max(-1.5, Math.min(1.5, orbit.pitch + dy * 0.006));
+  }
+});
+view.addEventListener('wheel', e => {
+  e.preventDefault();
+  if ($('mode').value === 'first') leaveFirst();
+  orbit.dist = Math.max(0.1, Math.min(300, orbit.dist * Math.exp(Math.sign(e.deltaY) * 0.12)));
+}, { passive: false });
+view.addEventListener('dblclick', async e => {
+  if (!shown) return;
+  const [w, h] = frameSize(), rect = view.getBoundingClientRect(), cam = shown;
+  const u = Math.round((e.clientX - rect.left) / rect.width * w), v = Math.round((e.clientY - rect.top) / rect.height * h);
+  const z = +(await (await fetch(`/pick?${viewQuery(cam)}&u=${u}&v=${v}`)).text());
+  if (!(z > 0)) return;
+  if ($('mode').value === 'first') leaveFirst();
+  const f = h / 2 / Math.tan(cam.fov / 2), p = add(add(add(cam.C, cam.R[0], (u - w / 2) / f * z), cam.R[1], (v - h / 2) / f * z), cam.R[2], z);
+  // The camera stays where it is and turns to the picked point.
+  setCamera(cam.C, p);
+  $('mode').value = 'free';
+});
+function setCamera(C, target) {
+  const { up, e1, e2 } = upBasis(), d = add(C, target, -1), dir = norm(d);
+  orbit.target = target; orbit.dist = Math.max(0.1, Math.hypot(...d));
+  orbit.pitch = Math.max(-1.5, Math.min(1.5, Math.asin(Math.max(-1, Math.min(1, dot(dir, up))))));
+  orbit.yaw = Math.atan2(dot(dir, e2), dot(dir, e1));
+}
+function leaveFirst() {
+  const c = poseC(state.T), f = poseR(state.T)[2];
+  setCamera(c, add(c, f, 3));
+  $('mode').value = 'follow';
+}
+const keys = new Set();
+addEventListener('keydown', e => { if (!/INPUT|SELECT/.test(e.target.tagName)) keys.add(e.key.toLowerCase()); });
+addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
+addEventListener('blur', () => keys.clear());
+setInterval(() => {
+  if (!keys.size || $('mode').value === 'first') return;
+  const { R } = viewCamera(), { up } = upBasis(), s = 0.02 * orbit.dist;
+  const ahead = norm(add(R[2], up, -dot(R[2], up)));
+  const move = (k, v, sign) => { if (keys.has(k)) orbit.target = add(orbit.target, v, sign * s); };
+  move('w', ahead, 1); move('s', ahead, -1); move('d', R[0], 1); move('a', R[0], -1); move('e', up, 1); move('q', up, -1);
+}, 33);
+
+function updateControls() {
+  const shape = +$('shape').value, s = SCALES[$('color').value];
+  $('sizeRow').style.display = shape === 2 ? 'none' : '';
+  $('pxRow').style.display = shape === 2 ? '' : 'none';
+  $('opRow').style.display = shape === 0 ? 'none' : '';
+  $('maxRow').style.display = s ? '' : 'none';
+  $('legend').style.display = s ? 'block' : 'none';
+  $('images').style.display = $('showImg').checked ? 'block' : 'none';
+  if (s) { $('legendName').textContent = s[0]; $('legendMax').textContent = scaleMax().toPrecision(3).replace(/\.?0+$/, '') + ' ' + s[1]; }
+}
+$('controls').addEventListener('input', updateControls);
+$('reset').addEventListener('click', () => { goToCurrent(); if ($('mode').value === 'first') $('mode').value = 'follow'; });
+// Initial settings from the URL, e.g. http://host:8090/#shape=2&color=3&mode=first
+for (const [k, v] of new URLSearchParams(location.hash.slice(1))) {
+  const e = $(k);
+  if (!e || !('value' in e)) continue;
+  if (e.type === 'checkbox') e.checked = v === '1'; else e.value = v;
+}
+updateControls();
+loop(); slowLoop();
+</script>
+</body>
+</html>

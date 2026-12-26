@@ -1,0 +1,97 @@
+/*
+ * This file is part of FAST-LIVO2: Fast, Direct LiDAR-Inertial-Visual Odometry.
+ *
+ * Developer: Chunran Zheng <zhengcr@connect.hku.hk>
+ *
+ * For commercial use, please contact <zhengcr@connect.hku.hk> or
+ * Prof. Fu Zhang at <fuzhang@hku.hk>.
+ *
+ * This file is subject to the terms and conditions outlined in the 'LICENSE' file,
+ * which is included as part of this source code package.
+ */
+
+#ifndef IMU_PROCESSING_H
+#define IMU_PROCESSING_H
+
+#include <Eigen/Eigen>
+#include "common_lib.h"
+#include <condition_variable>
+#include <nav_msgs/Odometry.h>
+#include <utils/so3_math.h>
+
+const bool time_list(PointType &x,
+                     PointType &y); //{return (x.curvature < y.curvature);};
+
+/// *************IMU Process and undistortion
+class ImuProcess
+{
+public:
+  EIGEN_MAKE_ALIGNED_OPERATOR_NEW
+
+  ImuProcess();
+  ~ImuProcess();
+
+  void Reset();
+  void Reset(double start_timestamp, const sensor_msgs::ImuConstPtr &lastimu);
+  void set_extrinsic(const V3D &transl, const M3D &rot);
+  void set_extrinsic(const V3D &transl);
+  void set_extrinsic(const MD(4, 4) & T);
+  void set_gyr_cov_scale(const V3D &scaler);
+  void set_acc_cov_scale(const V3D &scaler);
+  void set_gyr_bias_cov(const V3D &b_g);
+  void set_acc_bias_cov(const V3D &b_a);
+  void set_inv_expo_cov(const double &inv_expo);
+  void set_imu_init_frame_num(const int &num);
+  void disable_imu();
+  void disable_gravity_est();
+  void disable_bias_est();
+  void disable_exposure_est();
+  void Process2(LidarMeasureGroup &lidar_meas, StatesGroup &stat, PointCloudXYZI::Ptr cur_pcl_un_);
+  void UndistortPcl(LidarMeasureGroup &lidar_meas, StatesGroup &state_inout, PointCloudXYZI &pcl_out);
+
+  ofstream fout_imu;
+  double IMU_mean_acc_norm;
+  V3D unbiased_gyr;
+
+  V3D cov_acc;
+  V3D cov_gyr;
+  V3D cov_acc_scale;
+  V3D cov_gyr_scale;
+  V3D cov_bias_gyr;
+  V3D cov_bias_acc;
+  double cov_inv_expo;
+  double first_lidar_time;
+  bool imu_time_init_ = false;
+  bool imu_need_init_ = true;
+  M3D Eye3d;
+  V3D Zero3d;
+
+private:
+  void IMU_init(const MeasureGroup &meas, StatesGroup &state, int &N);
+  void Forward_without_imu(LidarMeasureGroup &meas, StatesGroup &state_inout, PointCloudXYZI &pcl_out);
+  PointCloudXYZI::Ptr cur_pcl_un_;
+  PointCloudXYZI _pcl_wait_proc;
+  sensor_msgs::ImuConstPtr _last_imu;
+  deque<sensor_msgs::ImuConstPtr> v_imu_;
+  vector<Pose6D> _IMUpose;
+  vector<M3D> v_rot_pcl_;
+  M3D Lid_rot_to_IMU;
+  V3D Lid_offset_to_IMU;
+  V3D mean_acc;
+  V3D mean_gyr;
+  V3D angvel_last;
+  V3D acc_s_last;
+  V3D last_acc;
+  V3D last_ang;
+  double start_timestamp_;
+  double _last_prop_end_time;
+  double time_last_scan;
+  int init_iter_num = 1, MAX_INI_COUNT = 20;
+  bool b_first_frame_ = true;
+  bool imu_en = true;
+  bool _gravity_est_en = true;
+  bool _ba_bg_est_en = true;
+  bool _Exposure_estimate_en = true;
+};
+typedef std::shared_ptr<ImuProcess> ImuProcessPtr;
+#endif

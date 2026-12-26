@@ -1,0 +1,76 @@
+# GS-LIVO: FAST-LIVO2 dataset: Retail_Street, CBD_Building_01, Bright_Screen_Wall
+
+common:
+  lid_topic: "/livox/lidar"
+  imu_topic: "/livox/imu"
+  ros_driver_bug_fix: false
+lidar_enable: 1
+img_enable: 1
+
+# LiDAR
+preprocess:
+  lidar_type: 1 # Livox Avia
+  scan_line: 6
+  blind: 0.8 # m, nearer points are dropped
+feature_extract_enable: 0
+point_filter_num: 1 # every n-th point of a scan is used
+filter_size_surf: 0.1 # m, voxel filter of the scan before the state estimation
+dense_map_enable: 1 # 1: the published cloud holds every point of the scan, 0: the filtered ones
+
+# LiDAR-inertial odometry
+mapping:
+  imu_en: true
+  imu_int_frame: 30 # IMU samples used for the initialisation
+  acc_cov: 0.5
+  gyr_cov: 0.3
+  extrinsic_T: [0.04165, 0.02326, -0.0284] # LiDAR to IMU: p_I = R p_L + T
+  extrinsic_R: [1, 0, 0, 0, 1, 0, 0, 0, 1]
+voxel:
+  voxel_size: 0.5 # m, root voxel of the LiDAR map
+  max_layer: 2
+  max_points_num: 100
+  layer_init_num: [5, 5, 5, 5, 5]
+  min_eigen_value: 0.0025
+  sigma_num: 3
+  dept_err: 0.02 # m, range noise of the LiDAR
+  beam_err: 0.05 # degrees, bearing noise of the LiDAR
+  max_iterations: 10 # of the state estimation
+uav:
+  imu_time_offset: 0.0 # s, subtracted from the IMU time stamps
+  gravity_align_en: false # align the world frame with gravity after the initialisation
+
+# Camera
+camera:
+  img_topic: /left_camera/image
+  # LiDAR to camera: p_C = Rcl p_L + Pcl
+  Rcl: [0.00610193, -0.999863, -0.0154172,
+        -0.00615449, 0.0153796, -0.999863,
+        0.999962, 0.00619598, -0.0060598]
+  Pcl: [0.0194384, 0.104689, -0.0251952]
+delta_time: 0.1 # s, added to the image time stamps
+
+# Gaussian map
+root_voxel_size: 0.48 # m, what one LiDAR hit brings into the window
+octree_max_level: 3 # leaf = root / 2^level, the spacing of the Gaussians: 6 cm
+scale_factor: 1.0 # initial size of a Gaussian = spacing * scale_factor
+normal_rejecter: 0.03 # LiDAR points whose plane normal is shorter get no Gaussian
+gs:
+  gs_iterations: 5 # optimisation iterations per frame
+  max_leaves_per_root: 0 # 0: one Gaussian per leaf, n > 0: cap Gaussians per root voxel
+  sliding_window_size: 100000 # above this, voxels outside the field of view leave the window
+  visual_update: true # photometric IESKF update of the pose against the Gaussian map, weighted by its covariance
+  visual_iterations: 1 # Gauss-Newton iterations per pyramid level (3 levels)
+  pose_refine_iterations: 0 # photometric refinement of the mapping pose via rasterizer pose gradients (dL/dtau), e.g. 5 or 10
+  save_ply: true # write Log/point_cloud.ply when the node stops
+  gs_position_lr: 0.001
+  gs_feature_lr: 0.003
+  gs_opacity_lr: 0.02
+  gs_scaling_lr: 0.05
+  gs_rotation_lr: 0.005
+
+# Output
+traj_save:
+  traj_save_en: false # trajectory for evo, Log/traj_tum.txt: "time x y z qx qy qz qw" per frame
+pcd_save:
+  pcd_save_en: false # write the coloured scans (world frame) to PCD/
+  interval: -1 # scans per file PCD/<n>.pcd; -1: one file PCD/all_scans.pcd when the node stops

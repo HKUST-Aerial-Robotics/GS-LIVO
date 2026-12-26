@@ -1,0 +1,12 @@
+<library path="rqt">
+  <class name="GsLivoViewer" type="gs_livo_rqt.viewer.GsLivoViewer" base_class_type="rqt_gui_py::Plugin">
+    <description>Live view of the Gaussian map of a running GS-LIVO node, rendered on its GPU</description>
+    <qtgui>
+      <group>
+        <label>Visualization</label>
+      </group>
+      <label>GS-LIVO Gaussian map</label>
+      <statustip>Live view of the Gaussian map of GS-LIVO</statustip>
+    </qtgui>
+  </class>
+</library>

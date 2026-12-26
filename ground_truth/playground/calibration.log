@@ -1,0 +1,9 @@
+joint: l_I mm [-45.8 -27.   26.3] (norm 59.3)  dt 8.24 ms  position residual rmse mm 6.1 / 5.8 / 9.7
+  session a: R_BI quaternion xyzw [ 0.002335 -0.028835  0.721988 -0.6913  ]  l_B mm [-23.8  45.9  29.1]  rotation scatter rms 0.32 deg
+  session b: R_BI quaternion xyzw [ 0.009582  0.025367 -0.716159  0.69741 ]  l_B mm [-25.2  45.1  29.1]  rotation scatter rms 0.45 deg
+  R_BI of session a against b: 1.72 deg
+leave one out (lever arm and time offset from the other bags; bag 1 keeps its own rotation):
+  bag 1: l_I mm [-44.5 -23.5  22. ] dt 8.35 ms -> ATE rmse 6.9 mm (joint fit 6.1, mocap body origin without any extrinsics 29.3)
+  bag 2: l_I mm [-45.4 -28.4  27.1] dt 10.87 ms -> ATE rmse 6.2 mm (joint fit 5.8, mocap body origin without any extrinsics 18.4)
+  bag 3: l_I mm [-47.6 -26.7  26. ] dt 7.28 ms -> ATE rmse 9.8 mm (joint fit 9.7, mocap body origin without any extrinsics 37.3)
+written calibration.yaml

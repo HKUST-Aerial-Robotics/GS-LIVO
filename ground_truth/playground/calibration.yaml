@@ -1,0 +1,19 @@
+# Mocap ground truth of GS_MO_LID_playground_1..3: body B tracked by the mocap, IMU frame I of the odometry.
+# p_MB = p_MI + R_MI lever_I,  R_MI = R_MB R_BI,  time in the sensor clock = mocap time aligned with the gyro - time_offset.
+lever_I: [-0.04580, -0.02698, 0.02626]  # m, origin of B seen from the IMU, in I
+time_offset: 0.00824  # s
+playground_1:
+  R_BI_xyzw: [-0.0023346, 0.0288350, -0.7219883, 0.6913003]
+  residual_rmse_mm: 6.1
+  leave_one_out_rmse_mm: 6.9
+  poses_used: 340
+playground_2:
+  R_BI_xyzw: [0.0095822, 0.0253669, -0.7161588, 0.6974104]
+  residual_rmse_mm: 5.8
+  leave_one_out_rmse_mm: 6.2
+  poses_used: 329
+playground_3:
+  R_BI_xyzw: [0.0095822, 0.0253669, -0.7161588, 0.6974104]
+  residual_rmse_mm: 9.7
+  leave_one_out_rmse_mm: 9.8
+  poses_used: 264

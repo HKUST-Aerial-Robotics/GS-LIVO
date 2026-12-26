@@ -1,0 +1,26 @@
+<launch>
+	<!-- GS-LIVO with the calibration of: GS_MO_LID_playground bags; FAST-LIVO2 dataset: HKU_* sequences, CBD_Building_02, CBD_Building_03 -->
+	<arg name="rviz" default="true" />
+	<!-- Live view of the Gaussian map in an rqt window (viewer_gui); a browser can also open http://<viewer_address>:<viewer_port> (0.0.0.0: from other machines). -->
+	<arg name="viewer" default="true" />
+	<arg name="viewer_gui" default="true" />
+	<arg name="viewer_address" default="127.0.0.1" />
+	<arg name="viewer_port" default="8090" />
+
+	<rosparam command="load" file="$(find gs_livo)/config/UAV/avia_realtime.yaml" />
+	<group if="$(arg viewer)">
+		<param name="gs/viewer_port" value="$(arg viewer_port)" />
+		<param name="gs/viewer_address" value="$(arg viewer_address)" />
+		<node if="$(arg viewer_gui)" launch-prefix="nice" pkg="rqt_gui" type="rqt_gui" name="gs_livo_viewer" args="--force-discover -s gs_livo_rqt.viewer.GsLivoViewer" />
+	</group>
+
+	<node pkg="gs_livo" type="gs_livo_node" name="gs_livo" output="screen">
+		<rosparam file="$(find gs_livo)/config/UAV/camera_hong_130_global.yaml" />
+	</node>
+
+	<group if="$(arg rviz)">
+		<node launch-prefix="nice" pkg="rviz" type="rviz" name="rviz" args="-d $(find gs_livo)/rviz_cfg/gs_livo.rviz" />
+	</group>
+
+	<node pkg="image_transport" type="republish" name="republish" args="compressed in:=/left_camera/image raw out:=/left_camera/image" output="screen" respawn="true"/>
+</launch>

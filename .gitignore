@@ -1,0 +1,16 @@
+build/
+.vscode/
+
+# downloaded by scripts/download_libtorch.sh
+thirdparty/libtorch
+thirdparty/libtorch.zip
+
+# runtime output
+Log/*
+!Log/.gitkeep
+PCD/*
+!PCD/.gitkeep
+
+# ground-truth scripts
+__pycache__/
+ground_truth/playground/work/

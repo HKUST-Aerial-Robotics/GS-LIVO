@@ -1,0 +1,3 @@
+add_subdirectory(vikit_common)
+add_subdirectory(vikit_py)
+add_subdirectory(vikit_ros)

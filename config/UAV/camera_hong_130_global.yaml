@@ -1,0 +1,13 @@
+# Camera for GS_MO_LID_playground bags; FAST-LIVO2 dataset: HKU_* sequences, CBD_Building_02, CBD_Building_03. Intrinsics of the full image, OpenCV convention; scale resizes image and intrinsics first.
+cam_model: Pinhole
+cam_width: 1280
+cam_height: 1024
+scale: 0.5
+cam_fx: 1176.2874292149932
+cam_fy: 1176.21585445307
+cam_cx: 592.1187382755453
+cam_cy: 509.0864309628322
+cam_d0: -0.13218037625958456
+cam_d1: 0.15360732717073536
+cam_d2: 0.00036918417348059815
+cam_d3: -0.00031715324469463964
